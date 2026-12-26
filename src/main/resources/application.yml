@@ -1,0 +1,87 @@
+spring:
+  application:
+    name: tomato-live
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/tomato}
+    username: ${DB_USER:tomato}
+    password: ${DB_PASSWORD:tomato}
+    hikari:
+      maximum-pool-size: 20
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    deserialization:
+      fail-on-unknown-properties: false
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+springdoc:
+  swagger-ui:
+    path: /docs
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  pattern:
+    level: "%5p [%X{trace_id:-}]"
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-please-32b+}
+    ttl: PT24H
+  eval:
+    enabled: ${EVAL_ENABLED:false}
+  orders:
+    idempotency-required: false
+  payment:
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:whsec_aiopen_r2_test}
+    tolerance: PT5M
+    auto-accept-on-payment: ${PAYMENT_AUTO_ACCEPT:false}
+  location:
+    offline-after: PT60S
+    cleanup-interval-ms: 15000
+  dispatch:
+    enabled: true
+    radius-km: ${DISPATCH_RADIUS_KM:5}
+    offer-ttl: 30s
+    workers: 4
+    idle-poll: 200ms
+    retry-delay: 2s
+    sweep-interval-ms: 1000
+    reoffer-after: 2m
+    batching:
+      enabled: ${BATCHING_ENABLED:true}
+    surge:
+      enabled: ${SURGE_ENABLED:true}
+      threshold: 1.5
+      max-radius-km: 10
+  eta:
+    avg-speed-kmph: 20
+    road-factor: 1.3
+    default-prep: 15m
+    pickup-handling: 2m
+  support:
+    llm-base-url: ${LLM_BASE_URL:}
+    llm-api-key: ${LLM_API_KEY:}
+    llm-model: ${LLM_MODEL:}
+    timeout: 8s
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    support-per-minute: 10
+    orders-per-minute: 120
+    location-per-minute: 120
+    default-per-minute: 3000

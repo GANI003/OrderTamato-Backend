@@ -1,0 +1,21 @@
+app:
+  eval:
+    enabled: true
+  jwt:
+    secret: test-secret-test-secret-test-secret-1234
+  payment:
+    webhook-secret: whsec_aiopen_r2_test
+  dispatch:
+    offer-ttl: 2s          # fast timeouts in tests (30 s in production)
+    retry-delay: 300ms
+    idle-poll: 50ms
+    sweep-interval-ms: 200
+    reoffer-after: 1m
+    batching:
+      enabled: false
+    surge:
+      enabled: false
+  support:
+    llm-api-key: ""        # deterministic fallback unless a test mocks the LLM
+  rate-limit:
+    enabled: false
