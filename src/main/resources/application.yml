@@ -88,5 +88,5 @@ app:
 
   geocode:
     base-url: https://nominatim.openstreetmap.org
-    user-agent: "tomato-live/1.0 (youremail@example.com)"   # ← replace the email
+    user-agent: "tomato-live/1.0 (sg433164@gmail.com)"   # ← replace the email
     timeout: 5s

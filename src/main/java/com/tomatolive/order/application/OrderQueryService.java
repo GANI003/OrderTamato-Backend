@@ -4,6 +4,7 @@ import com.tomatolive.common.error.ApiException;
 import com.tomatolive.common.error.ErrorCode;
 import com.tomatolive.common.geo.GeoPoint;
 import com.tomatolive.common.security.CurrentUser;
+import com.tomatolive.geocode.application.GeocodingService;
 import com.tomatolive.identity.application.DirectoryService;
 import com.tomatolive.identity.application.RestaurantInfo;
 import com.tomatolive.order.api.OrderResponse;
@@ -31,6 +32,7 @@ public class OrderQueryService {
     private final OrderAccessPolicy access;
     private final DirectoryService directory;
     private final EtaService eta;
+    private final GeocodingService geocodingService;
 
     public OrderQueryService(
             OrderRepository orders,
@@ -38,13 +40,15 @@ public class OrderQueryService {
             OrderEventRepository orderEvents,
             OrderAccessPolicy access,
             DirectoryService directory,
-            EtaService eta) {
+            EtaService eta,
+            GeocodingService geocodingService) {
         this.orders = orders;
         this.items = items;
         this.orderEvents = orderEvents;
         this.access = access;
         this.directory = directory;
         this.eta = eta;
+        this.geocodingService = geocodingService;
     }
 
     public OrderResponse getForUser(CurrentUser user, UUID orderId) {
@@ -78,7 +82,9 @@ public class OrderQueryService {
         List<OrderResponse.Item> orderItems = items.findByOrderId(order.id()).stream()
                 .map(i -> new OrderResponse.Item(i.name(), i.qty(), i.price()))
                 .toList();
-        GeoPoint pickup = directory.findRestaurant(order.restaurantId()).map(RestaurantInfo::location).orElse(null);
+        GeoPoint pickupGeoPoint = directory.findRestaurant(order.restaurantId()).map(RestaurantInfo::location).orElse(null);
+        String pickup = geocodingService.reverseGeocode(pickupGeoPoint.lat(), pickupGeoPoint.lng());
+        String droping = geocodingService.reverseGeocode(order.drop().lat(), order.drop().lng());
         EtaEstimate estimate = eta.estimate(order);
         return new OrderResponse(
                 order.id(),
@@ -90,7 +96,7 @@ public class OrderQueryService {
                 order.riderId(),
                 orderItems,
                 pickup,
-                order.drop(),
+                droping,
                 estimate.seconds(),
                 estimate.phase(),
                 order.createdAt(),

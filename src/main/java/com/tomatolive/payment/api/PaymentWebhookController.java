@@ -29,7 +29,7 @@ public class PaymentWebhookController {
     }
 
     /** byte[] = the exact bytes received. Verify first, parse second. */
-    @PostMapping(path = "/api/payments/webhook", consumes = MediaType.ALL_VALUE)
+    @PostMapping(path = "/api/payments/webhook", consumes = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirements
     @Operation(summary = "Signed payment webhook (X-Signature: t=..,v1=..). Replays change nothing.")
     public WebhookAck receive(

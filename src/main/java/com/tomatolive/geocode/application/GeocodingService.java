@@ -10,8 +10,10 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * Turns a place name into coordinates using OpenStreetMap's Nominatim (no key needed).
- * Nominatim's free usage policy allows at most 1 request/second, so every call is throttled
+ * Turns a place name into coordinates using OpenStreetMap's Nominatim (no key
+ * needed).
+ * Nominatim's free usage policy allows at most 1 request/second, so every call
+ * is throttled
  * here to that rate — never call this from a loop or from the simulator.
  */
 @Service
@@ -56,6 +58,47 @@ public class GeocodingService {
                 Double.parseDouble(first.get("lat").asText()),
                 Double.parseDouble(first.get("lon").asText()),
                 first.path("display_name").asText(query));
+    }
+
+    public String reverseGeocode(double latitude, double longitude) {
+
+        if (!Double.isFinite(latitude) || !Double.isFinite(longitude)
+                || latitude < -90 || latitude > 90
+                || longitude < -180 || longitude > 180) {
+            throw new IllegalArgumentException("Invalid latitude or longitude");
+        }
+
+        throttle();
+
+        JsonNode result;
+
+        try {
+            result = http.get()
+                    .uri(uri -> uri.path("/reverse")
+                            .queryParam("lat", latitude)
+                            .queryParam("lon", longitude)
+                            .queryParam("format", "json")
+                            .build())
+                    .header("User-Agent", props.userAgent())
+                    .retrieve()
+                    .body(JsonNode.class);
+
+        } catch (RestClientException e) {
+            throw new ApiException(
+                    ErrorCode.INTERNAL_ERROR,
+                    "Reverse geocoding service unavailable: " + e.getMessage());
+        }
+
+        if (result == null
+                || result.hasNonNull("error")
+                || result.path("display_name").asText("").isBlank()) {
+            throw new ApiException(
+                    ErrorCode.NOT_FOUND,
+                    "No location found for coordinates: "
+                            + latitude + ", " + longitude);
+        }
+
+        return result.path("display_name").asText();
     }
 
     private void throttle() {
