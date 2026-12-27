@@ -23,6 +23,7 @@ public record CreateOrderRequest(
         @NotNull @JsonAlias("restaurantId") UUID restaurantId,
         @Size(max = 50) List<@Valid @NotNull Item> items,
         @Valid GeoPoint drop,
+        @Size(max = 200) String dropPlace,
         @DecimalMin("0.0") @Digits(integer = 10, fraction = 2) BigDecimal total) {
 
     public record Item(

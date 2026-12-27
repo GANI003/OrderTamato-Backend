@@ -9,6 +9,7 @@ import com.tomatolive.common.security.CurrentUser;
 import com.tomatolive.dispatch.application.DispatchQueue;
 import com.tomatolive.identity.application.DirectoryService;
 import com.tomatolive.identity.application.RestaurantInfo;
+import com.tomatolive.geocode.application.GeocodingService;
 import com.tomatolive.order.api.CreateOrderRequest;
 import com.tomatolive.order.domain.OrderStatus;
 import com.tomatolive.order.domain.OrderStatusChanged;
@@ -51,6 +52,7 @@ public class OrderService {
     private final ObjectMapper objectMapper;
     private final OrderProperties props;
     private final Clock clock;
+    private final GeocodingService geocoding;
 
     public OrderService(
             OrderRepository orders,
@@ -62,7 +64,8 @@ public class OrderService {
             ApplicationEventPublisher events,
             ObjectMapper objectMapper,
             OrderProperties props,
-            Clock clock) {
+            Clock clock,
+            GeocodingService geocoding) {
         this.orders = orders;
         this.items = items;
         this.orderEvents = orderEvents;
@@ -73,6 +76,7 @@ public class OrderService {
         this.objectMapper = objectMapper;
         this.props = props;
         this.clock = clock;
+        this.geocoding = geocoding;
     }
 
     // ------------------------------------------------------------------ create
@@ -84,9 +88,11 @@ public class OrderService {
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.VALIDATION_FAILED, "restaurant_id does not refer to an existing restaurant"));
         BigDecimal total = computeTotal(request);
-        GeoPoint drop = request.drop() != null
+                GeoPoint drop = request.drop() != null
                 ? request.drop()
-                : directory.findCustomerHome(customer.id()).orElse(null);
+                : (request.dropPlace() != null && !request.dropPlace().isBlank()
+                        ? geocoding.geocode(request.dropPlace()).toGeoPoint()
+                        : directory.findCustomerHome(customer.id()).orElse(null));
         String requestHash = hash(request);
 
         UUID newId = UUID.randomUUID();

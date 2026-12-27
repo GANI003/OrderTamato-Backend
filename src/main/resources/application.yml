@@ -85,3 +85,8 @@ app:
     orders-per-minute: 120
     location-per-minute: 120
     default-per-minute: 3000
+
+  geocode:
+    base-url: https://nominatim.openstreetmap.org
+    user-agent: "tomato-live/1.0 (youremail@example.com)"   # ← replace the email
+    timeout: 5s
