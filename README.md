@@ -1,57 +1,65 @@
-# Tomato Live — backend
+# Tomato Live — Backend
 
-Order dispatch and live tracking backend: Spring Boot 3.5, Java 21, PostgreSQL, Redis, SSE.
+**What we built in 3 lines:** A Spring Boot backend for food delivery dispatch: customers place orders,
+restaurants prepare them, and a background worker auto-assigns the nearest available rider within a
+30-second accept window — all state changes are concurrency-safe, with a signed payment webhook, live
+order tracking over SSE, and an AI support endpoint grounded in real order data.
 
-**Start here: [RUNBOOK.md](RUNBOOK.md)** — setup, running, testing, deployment, troubleshooting.
+**Live demo:** https://YOUR-DOMAIN-HERE
+**API docs:** https://YOUR-DOMAIN-HERE/docs
 
-## Features
+## Feature status
 
-| Requirement | Implementation |
+| Requirement | Status |
 |---|---|
-| M1 Auth & roles | JWT (customer, restaurant, rider, admin), validation, one error format (RFC 9457 shape), `/docs` |
-| M2 State machine | `PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED`, cancellation rules, idempotent creation |
-| M3 Location store | Redis GEO + last-seen ZSET, nearest-rider search, offline after 60 s, no SQL per ping |
-| M4 Dispatch | Postgres queue (`FOR UPDATE SKIP LOCKED`), async worker pool, 30 s offers, sweeper, slot reservation, zero double assignment |
-| M5 Live tracking | SSE `GET /api/orders/{id}/track`: snapshot, status, rider_assigned, location, eta |
-| M6 Payments | HMAC over raw bytes, 5-minute window, event-id dedupe, accept only after payment |
-| M7 AI support | Tool calling on real data, deterministic delay classification, guardrail, fallback |
-| G1 / G2 | Race integration tests (300 orders / 100 riders), simulator (`simulator/`) |
-| Bonus | Rate limiting, batching (2 orders per rider from the same restaurant), surge-aware radius |
+| M1 Auth, roles, validation, one error format | ✅ Done |
+| M2 State machine, cancellation, idempotent orders | ✅ Done |
+| M3 Redis location store, nearest rider, 60s offline rule | ✅ Done |
+| M4 Dispatch, 30s offers, zero double assignment | ✅ Done |
+| M5 Live tracking (SSE) + ETA | ✅ Done |
+| M6 Signed, replay-safe payment webhook | ✅ Done |
+| M7 AI support (tool calls, grounded answers) | ✅ Done |
+| G1 Race/concurrency integration tests | ✅ Done |
+| G2 Simulator (100 riders, 200+ orders) | ✅ Done |
+| Bonus: rate limiting, batching, surge radius | ✅ Done |
 
-## Architecture
-
-One Spring Boot deployable with modules (`order`, `payment`, `location`, `dispatch`, `tracking`, `support`,
-`identity`, `admin`, `common`). The READY status change and the dispatch job are written in one transaction
-(transactional outbox); worker threads claim jobs with `SKIP LOCKED`. Every dispatch step for an order runs
-under that order's job-row lock; rider capacity is a counter changed only by conditional updates and
-protected by a CHECK constraint. Rider positions live only in Redis.
-
-## Quick start
+## Setup (local)
 
 ```bash
 docker compose up -d                        # Postgres + Redis
-mvn verify                                  # all tests (Testcontainers)
-EVAL_ENABLED=true mvn spring-boot:run       # http://localhost:8080/docs
-./scripts/e2e.sh                            # full lifecycle demo
+cp deploy/.env.example .env                 # not required locally; defaults work
+mvn verify                                  # run all tests (Testcontainers)
+EVAL_ENABLED=true mvn spring-boot:run       # app on http://localhost:8080
 ```
+
+Full instructions: [`RUNBOOK.md`](RUNBOOK.md). Every endpoint documented: [`API_REFERENCE.md`](API_REFERENCE.md).
+Architecture and data model: [`ARCHITECTURE.md`](ARCHITECTURE.md). AI assistance disclosure: [`AI_USAGE_LOG.md`](AI_USAGE_LOG.md).
+
+## Environment variables
+
+See [`deploy/.env.example`](deploy/.env.example) for every variable with a description. No real secrets
+are committed anywhere in this repo — only placeholder values.
+
+## Test logins (get your own tokens)
+
+There is no signup/login endpoint — the brief defines a test hook instead. Create actors and get tokens:
+
+```bash
+curl -X POST https://YOUR-DOMAIN-HERE/api/eval/actors \
+  -H 'Content-Type: application/json' \
+  -d '{"riders":2,"restaurants":1,"customers":1,"admins":1,"near":{"lat":13.0827,"lng":80.2707},"rider_capacity":2}'
+```
+
+The response gives you an `id` and a `token` for each customer, restaurant, rider and admin. Use the token
+as `Authorization: Bearer <token>` on every other call. Full walkthrough with every endpoint used in order:
+[`FULL_FLOW_WALKTHROUGH.md`](FULL_FLOW_WALKTHROUGH.md).
 
 ## Assumptions (the brief leaves these open)
 
 | Question | Our default |
 |---|---|
-| `POST /api/orders` body | `{"restaurant_id","items":[{"name","qty","price"}],"drop":{"lat","lng"}}`; `drop` optional (customer home used); unknown fields ignored; camelCase aliases accepted; `total` used only when no items |
-| Status / location bodies | `{"status":"READY"}`, `{"lat":..,"lng":..}` |
-| Who moves to ACCEPTED | Webhook marks PAID; restaurant accepts only if PAID (409 `PAYMENT_PENDING`). `PAYMENT_AUTO_ACCEPT=true` flips it |
-| Replayed webhook event id | 200 `{"received":true,"duplicate":true}`, no change |
-| Webhook timestamp | 401 if more than 5 minutes old or in the future |
-| Invalid signature | 401 |
-| Dispatch radius | 5 km (`DISPATCH_RADIUS_KM`) |
-| Cancellation | Customer: PLACED. Restaurant: PLACED, ACCEPTED. Admin: any time before PICKED_UP |
-| Missing `Idempotency-Key` | Order created without dedupe |
-| Idempotent replay | 201 with the original body + `Idempotent-Replayed: true`; same key + different body → 422 |
-| Eval endpoint | 200; riders seeded with a first location near `near`; optional `admins` count |
-| Status-change check order | 404 → 403 (not your order) → 409 (illegal transition) → 403 (role / assigned rider) → 409 (payment) |
-| Second accept of an accepted offer | 409 `OFFER_ALREADY_ACCEPTED` |
-| SSE format | Unnamed events with JSON `type` field; token via header or `?access_token=` |
-| Support request | `{"order_id": optional, "question": "..."}`; latest order used when no id |
-| Bonus counting | Assumed once; rate limiting, batching and surge all implemented |
+| `POST /api/orders` body | `{"restaurant_id","items":[{"name","qty","price"}],"drop":{"lat","lng"}}` |
+| Who moves to ACCEPTED | Webhook marks PAID; restaurant accepts only if PAID |
+| Replayed webhook event id | 200 `{"duplicate": true}`, no change |
+| Dispatch radius | 5 km, configurable via `DISPATCH_RADIUS_KM` |
+| Cancellation | Customer: PLACED only. Restaurant: PLACED/ACCEPTED. Admin: any time before PICKED_UP |
