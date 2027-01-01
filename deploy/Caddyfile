@@ -1,0 +1,6 @@
+{$DOMAIN} {
+    reverse_proxy app:8080 {
+        # stream SSE events immediately instead of buffering them
+        flush_interval -1
+    }
+}
